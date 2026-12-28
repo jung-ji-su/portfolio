@@ -257,14 +257,14 @@ tr:nth-child(even) td { background:var(--g50); }
         <div class="num-c">01</div>
         <div>
           <div class="h3">대용량 실시간 데이터 처리</div>
-          <p class="sm">24개 노선 × 수백 개 역을 <strong>CompletableFuture 50-스레드 병렬 조회</strong>로 처리하고, ConcurrentHashMap으로 중복 열차 데이터를 ETA 최솟값 기준 실시간 제거. Kafka 파티션 키(lineNumber)로 같은 호선 이벤트의 순서를 보장합니다.</p>
+          <p class="sm">24개 노선 × 수백 개 역을 <strong>CompletableFuture 50-스레드 병렬 조회</strong>로 처리하고, ConcurrentHashMap으로 중복 열차 데이터를 ETA 최솟값 기준 실시간 제거. 혼잡 경보는 호선(lineNumber)을 파티션 키로 사용해 같은 호선의 순서를 지킵니다.</p>
         </div>
       </div>
       <div class="num-item">
         <div class="num-c">02</div>
         <div>
           <div class="h3">분산 인프라 설계 · 운영</div>
-          <p class="sm">SSE Long-lived 커넥션 고갈 문제를 <strong>subway-notification 서비스 분리(MSA)</strong>로 해결. Kubernetes HPA · nginx Ingress · PVC 포함 전체 인프라를 직접 구성하고, Kafka 재시작 오류 · PVC 권한 문제 등 실제 장애 6종을 트러블슈팅했습니다.</p>
+          <p class="sm">개인 알림의 장기 연결을 <strong>subway-notification 서비스로 분리</strong>해 알림 장애와 배포가 메인 API에 주는 영향을 줄였습니다. Kubernetes HPA · nginx Ingress · PVC 포함 전체 인프라를 직접 구성하고, Kafka 재시작 오류 · PVC 권한 문제 등 실제 장애 6종을 트러블슈팅했습니다.</p>
         </div>
       </div>
       <div class="num-item">
@@ -278,7 +278,7 @@ tr:nth-child(even) td { background:var(--g50); }
         <div class="num-c">04</div>
         <div>
           <div class="h3">0-1 BFS 알고리즘 — 최소 환승 경로 탐색</div>
-          <p class="sm">같은 노선 이동(비용 0)과 환승(비용 1)이 혼재하는 문제를 <strong>Deque 기반 0-1 BFS</strong>로 O(V+E) 시간 내 해결. Dijkstra보다 단순하고 이 문제 구조에 최적인 알고리즘을 선택해 24개 노선의 최소환승 경로를 실시간 계산합니다.</p>
+          <p class="sm">같은 노선 이동(비용 0)과 환승(비용 1)이 혼재하는 문제를 <strong>Deque 기반 0-1 BFS</strong>로 O(V+E) 시간 내 해결. Dijkstra보다 단순하고 환승 횟수만 비교하는 구조에 맞습니다. 노선을 단순화한 모델이며, 2호선 순환과 지선 연결 반영은 개선 과제입니다.</p>
         </div>
       </div>
     </div>
@@ -340,7 +340,7 @@ tr:nth-child(even) td { background:var(--g50); }
     <div class="h3" style="margin-bottom:2mm;">MSA 분리를 선택한 기술적 이유</div>
     <div class="callout callout-red" style="margin-bottom:3mm;">
       <div class="callout-icon">⚠️</div>
-      <div class="callout-body"><strong>단일 서버의 함정:</strong> HTTP/1.1 기반 SSE는 클라이언트 연결 동안 Tomcat 스레드를 점유합니다. 사용자 증가 시 <strong>SSE 커넥션 누적 → 스레드 풀 고갈 → 일반 REST 요청 타임아웃</strong>으로 이어집니다.</div>
+      <div class="callout-body"><strong>역할이 다른 두 작업:</strong> 개인 알림은 연결을 오래 유지하고, 일반 API는 짧은 요청을 빠르게 처리합니다. 한 서버에 두면 <strong>알림 쪽 장애와 재배포가 일반 요청에도 영향</strong>을 주므로 서비스를 나눴습니다.</div>
     </div>
     <div class="two">
       <div class="card">
@@ -401,7 +401,7 @@ tr:nth-child(even) td { background:var(--g50); }
       <thead><tr><th style="width:38mm;">설계 포인트</th><th>상세</th><th style="width:55mm;">효과</th></tr></thead>
       <tbody>
         <tr><td><strong>복합 키 설계</strong></td><td><code>역명:노선코드</code> 조합</td><td>강남역 2호선·신분당선 독립 쿨다운 관리 가능</td></tr>
-        <tr><td><strong>Lock-free 동시성</strong></td><td>ConcurrentHashMap 원자적 연산</td><td>Kafka Consumer 멀티 스레드에서 synchronized 없이 스레드 안전성 확보</td></tr>
+        <tr><td><strong>공유 상태 관리</strong></td><td>ConcurrentHashMap</td><td>여러 스레드가 마지막 경보 시각을 안전하게 읽고 저장</td></tr>
         <tr><td><strong>파티션 키 설계</strong></td><td>lineNumber → 같은 파티션</td><td>동일 호선 이벤트 순서 보장 (Ordering Semantics)</td></tr>
       </tbody>
     </table>
@@ -428,7 +428,7 @@ tr:nth-child(even) td { background:var(--g50); }
 
     <div class="callout callout-grn" style="margin-top:4mm;">
       <div class="callout-icon">💡</div>
-      <div class="callout-body"><strong>직접 API 호출이 아닌 Kafka를 선택한 이유:</strong> 수집과 소비의 완전한 디커플링 → 외부 API 장애가 내부로 전파되지 않음. 단일 메시지로 DB upsert + 혼잡 경보 판단을 동시에 처리하는 Single Source of Truth 구조를 확보했습니다.</div>
+      <div class="callout-body"><strong>직접 API 호출이 아닌 Kafka를 선택한 이유:</strong> 수집과 저장·경보 처리를 분리해, 받는 쪽이 잠시 멈춰도 메시지를 나중에 이어서 처리합니다. 메시지 하나로 DB 저장과 혼잡 경보 판단을 함께 처리합니다. 노선도와 도착 정보는 최신 값이 중요해 API 서버가 직접 조회합니다.</div>
     </div>
   </div>
   <div class="pf"><span>JUNG JI SU · METROHUB PORTFOLIO 2026</span><span>05</span></div>
@@ -667,12 +667,12 @@ tr:nth-child(even) td { background:var(--g50); }
         <div style="font-size:8pt;color:rgba(255,255,255,.85);line-height:2;font-family:'JetBrains Mono',monospace;">
           push to master<br>
           &nbsp;├──[병렬]<br>
-          &nbsp;│&nbsp;&nbsp;test-subway-api &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;(Maven JUnit)<br>
-          &nbsp;│&nbsp;&nbsp;test-notification &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;(Maven JUnit)<br>
+          &nbsp;│&nbsp;&nbsp;test-subway-api &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;(Gradle JUnit)<br>
+          &nbsp;│&nbsp;&nbsp;test-notification &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;(Gradle JUnit)<br>
           &nbsp;│&nbsp;&nbsp;lint-collector &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;(Python flake8)<br>
           &nbsp;│&nbsp;&nbsp;build-web &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;(npm build)<br>
           &nbsp;└──[4개 통과]<br>
-          &nbsp;&nbsp;&nbsp;Docker Build &amp; Push → Docker Hub<br>
+          &nbsp;&nbsp;&nbsp;Docker Build &amp; Push → GHCR<br>
           &nbsp;&nbsp;&nbsp;Render Webhook → subway-api 재배포<br>
           &nbsp;&nbsp;&nbsp;Render Webhook → subway-notif 재배포<br>
           <br>
@@ -707,7 +707,7 @@ tr:nth-child(even) td { background:var(--g50); }
       <thead><tr><th>항목</th><th>GitHub Actions (클라우드)</th><th>Jenkins + k8s (로컬)</th></tr></thead>
       <tbody>
         <tr><td><strong>배포 대상</strong></td><td>Render + Vercel CDN</td><td>로컬 Kubernetes</td></tr>
-        <tr><td><strong>이미지 레지스트리</strong></td><td>Docker Hub</td><td>GHCR (ghcr.io)</td></tr>
+        <tr><td><strong>이미지 레지스트리</strong></td><td>GHCR (ghcr.io)</td><td>GHCR (ghcr.io)</td></tr>
         <tr><td><strong>롤백 방법</strong></td><td>Render 대시보드 / 새 push</td><td><code>kubectl rollout undo</code> / 빌드 번호 태그</td></tr>
         <tr><td><strong>외부 접근</strong></td><td>GitHub 인프라 직접 활용</td><td>ngrok 터널로 로컬 노출</td></tr>
         <tr><td><strong>장점</strong></td><td>설정 최소화, 클라우드 가용성</td><td>세밀한 인프라 제어, k8s 롤링 배포</td></tr>
@@ -743,9 +743,9 @@ tr:nth-child(even) td { background:var(--g50); }
         <tr><td><span class="badge b-blue">Frontend</span></td><td>SvelteKit 5 · Svelte Runes · Tailwind CSS v4</td><td>컴파일 타임 반응성, 런타임 없는 최소 번들</td></tr>
         <tr><td><span class="badge b-navy">Backend</span></td><td>Java 17 · Spring Boot 3.2 · MyBatis (XML Mapper)</td><td>타입 안전성, 복잡한 집계 쿼리를 XML로 분리</td></tr>
         <tr><td><span class="badge b-amb">Messaging</span></td><td>Apache Kafka (Confluent) · Zookeeper</td><td>수집·처리 디커플링, 파티션 키 기반 순서 보장</td></tr>
-        <tr><td><span class="badge b-grn">Database</span></td><td>MySQL 8</td><td>ON DUPLICATE KEY UPDATE로 시간대별 이동 평균 집계</td></tr>
+        <tr><td><span class="badge b-grn">Database</span></td><td>MySQL 8</td><td>ON DUPLICATE KEY UPDATE로 시간대별 누적 평균 집계</td></tr>
         <tr><td><span class="badge b-gray">Realtime</span></td><td>SSE (Spring SseEmitter)</td><td>단방향 Push에 WebSocket 대비 구현 단순, HTTP 호환</td></tr>
-        <tr><td><span class="badge b-gray">Infra</span></td><td>Docker · Kubernetes · nginx Ingress · HPA</td><td>개발-스테이징-운영 환경 일관성, CPU 자동 스케일링</td></tr>
+        <tr><td><span class="badge b-gray">Infra</span></td><td>Docker · Kubernetes · nginx Ingress · HPA</td><td>로컬 클러스터에서 배포·롤백·CPU 자동 확장 구성</td></tr>
         <tr><td><span class="badge b-gray">CI/CD</span></td><td>GitHub Actions · Jenkins · ngrok</td><td>클라우드(Render) + 로컬 k8s 이원화 자동 배포</td></tr>
         <tr><td><span class="badge b-gray">Auth</span></td><td>Spring Security + JWT</td><td>Stateless 인증, SSE 연결 인증 지원</td></tr>
         <tr><td><span class="badge b-gray">Collector</span></td><td>Python · requests · kafka-python</td><td>30초 폴링 + GitHub Actions cron 5분 원샷 대안</td></tr>
@@ -798,7 +798,7 @@ tr:nth-child(even) td { background:var(--g50); }
     <div class="h3" style="margin-bottom:2mm;">구현 기능 목록</div>
     <div class="three" style="margin-bottom:5mm;">
       <div class="card"><div style="font-size:11pt;margin-bottom:1mm;">⚡</div><div style="font-size:7.5pt;font-weight:700;margin-bottom:1mm;">실시간 혼잡도</div><div class="xs">즐겨찾기 카드·검색·시간대별 바차트</div></div>
-      <div class="card"><div style="font-size:11pt;margin-bottom:1mm;">🗺️</div><div style="font-size:7.5pt;font-weight:700;margin-bottom:1mm;">실시간 노선도</div><div class="xs">열차 위치·계통 필터·30초 자동 갱신</div></div>
+      <div class="card"><div style="font-size:11pt;margin-bottom:1mm;">🗺️</div><div style="font-size:7.5pt;font-weight:700;margin-bottom:1mm;">실시간 노선도</div><div class="xs">열차 위치·계통 필터·10초 자동 갱신</div></div>
       <div class="card"><div style="font-size:11pt;margin-bottom:1mm;">🧭</div><div style="font-size:7.5pt;font-weight:700;margin-bottom:1mm;">경로 탐색</div><div class="xs">0-1 BFS 최소환승·소요시간 추정</div></div>
       <div class="card"><div style="font-size:11pt;margin-bottom:1mm;">🚨</div><div style="font-size:7.5pt;font-weight:700;margin-bottom:1mm;">혼잡 경보</div><div class="xs">Kafka 스트림·5분 쿨다운·자동 해제</div></div>
       <div class="card"><div style="font-size:11pt;margin-bottom:1mm;">🔔</div><div style="font-size:7.5pt;font-weight:700;margin-bottom:1mm;">개인화 알림</div><div class="xs">호선 구독·SSE 수신·알림 이력</div></div>
@@ -813,11 +813,11 @@ tr:nth-child(even) td { background:var(--g50); }
     <table>
       <thead><tr><th style="width:40mm;">테이블</th><th>설명</th><th style="width:65mm;">주요 설계 포인트</th></tr></thead>
       <tbody>
-        <tr><td><code>congestion_hourly</code></td><td>시간대별(0~23시) 누적 혼잡도</td><td><code>ON DUPLICATE KEY UPDATE</code>로 이동 평균 점진적 집계</td></tr>
+        <tr><td><code>congestion_hourly</code></td><td>시간대별(0~23시) 누적 혼잡도</td><td><code>ON DUPLICATE KEY UPDATE</code>로 누적 평균 점진적 집계</td></tr>
         <tr><td><code>post_likes</code></td><td>게시글 좋아요</td><td><code>user_id + post_id UNIQUE</code>로 DB 레벨 중복 차단</td></tr>
         <tr><td><code>complaints</code></td><td>민원</td><td>RECEIVED → IN_PROGRESS → COMPLETED 상태 머신</td></tr>
         <tr><td><code>notifications</code></td><td>알림 이력</td><td>user_id nullable = 전체 공지 / not null = 개인 알림</td></tr>
-        <tr><td><code>subscriptions</code></td><td>호선 구독</td><td><code>user_id + line_number UNIQUE</code>로 중복 구독 차단</td></tr>
+        <tr><td><code>notification_subscriptions</code></td><td>호선 구독</td><td><code>user_id + sub_type + sub_value UNIQUE</code>로 중복 구독 차단</td></tr>
       </tbody>
     </table>
   </div>
